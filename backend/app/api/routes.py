@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
@@ -291,7 +292,18 @@ async def delete_economic_event(event_id: int, user: str = Depends(require_auth)
     return {"deleted": True}
 
 
-# ---------- Google Calendar Reminders ----------
+# ---------- Google Calendar Reminders & .ics Alarm Feed ----------
+@router.get("/calendar/ics")
+async def download_ics_calendar(days: int = Query(default=30, ge=1, le=90)) -> Response:
+    """Public RFC 5545 .ics calendar feed with built-in alarm reminders (no secrets)."""
+    ics_content = GoogleCalendarReminderService().generate_ics_feed(days_ahead=days)
+    return Response(
+        content=ics_content,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="ethusd-trading-schedule.ics"'},
+    )
+
+
 @router.get("/calendar/reminders")
 async def get_reminders(_user: str = Depends(require_auth)) -> Dict[str, Any]:
     svc = GoogleCalendarReminderService()

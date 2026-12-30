@@ -567,6 +567,101 @@
       });
   });
 
+  function toIcsTs(d) {
+    return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  }
+
+  function buildLocalIcs(daysAhead) {
+    var now = new Date();
+    var dtstamp = toIcsTs(now);
+    var lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//ETHUSD Trading Assistant//WAT Schedule//EN",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "X-WR-CALNAME:ETHUSD Trading Schedule (WAT)",
+      "X-WR-TIMEZONE:Africa/Lagos"
+    ];
+    for (var offset = 0; offset < (daysAhead || 30); offset++) {
+      var ref = new Date(now.getTime() + offset * 86400000);
+      var ny = getTzParts(ref, "America/New_York");
+      if (ny.weekday === "Sat" || ny.weekday === "Sun") continue;
+      var y = Number(ny.year), m = Number(ny.month), d = Number(ny.day);
+      var dStr = ny.year + "-" + ny.month + "-" + ny.day;
+      var orStart = nyLocalToUtcDate(y, m, d, 9, 30);
+      var orEnd = nyLocalToUtcDate(y, m, d, 10, 0);
+      var cutoff = nyLocalToUtcDate(y, m, d, 11, 0);
+      var eod = nyLocalToUtcDate(y, m, d, 16, 0);
+      var specs = [
+        ["prep", "ETHUSD Daily Trading Preparation", new Date(orStart.getTime() - 30 * 60000), orStart, 10],
+        ["or_start", "ETHUSD Opening Range Begins (09:30 NY)", orStart, new Date(orStart.getTime() + 5 * 60000), 5],
+        ["or_end", "ETHUSD Entry Window Opens (10:00 NY)", orEnd, new Date(orEnd.getTime() + 5 * 60000), 5],
+        ["entry_cutoff", "ETHUSD Trading Entry Cutoff (11:00 NY)", cutoff, new Date(cutoff.getTime() + 5 * 60000), 10],
+        ["eod_close", "ETHUSD Mandatory Position Close (16:00 NY)", eod, new Date(eod.getTime() + 5 * 60000), 15]
+      ];
+      if (ny.weekday === "Fri") {
+        specs.push(["weekly_review", "ETHUSD Weekly Trading Journal Review", new Date(eod.getTime() + 30 * 60000), new Date(eod.getTime() + 60 * 60000), 15]);
+      }
+      for (var i = 0; i < specs.length; i++) {
+        var s = specs[i];
+        var watLbl = formatWatTime(s[2]);
+        lines.push(
+          "BEGIN:VEVENT",
+          "UID:ethusd-" + dStr + "-" + s[0] + "@ethusd-trading-assistant",
+          "DTSTAMP:" + dtstamp,
+          "DTSTART:" + toIcsTs(s[2]),
+          "DTEND:" + toIcsTs(s[3]),
+          "SUMMARY:" + s[1],
+          "DESCRIPTION:Nigerian Time: " + watLbl + "\\nMode: Manual execution in MT5 only.",
+          "BEGIN:VALARM",
+          "ACTION:DISPLAY",
+          "TRIGGER:-PT" + s[4] + "M",
+          "DESCRIPTION:Reminder: " + s[1] + " (" + watLbl + ")",
+          "END:VALARM",
+          "BEGIN:VALARM",
+          "ACTION:DISPLAY",
+          "TRIGGER:-PT1M",
+          "DESCRIPTION:Starting now: " + s[1],
+          "END:VALARM",
+          "END:VEVENT"
+        );
+      }
+    }
+    lines.push("END:VCALENDAR");
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  function triggerIcsDownload(content) {
+    var blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "ethusd-trading-schedule.ics";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  el("download-ics-btn").addEventListener("click", function () {
+    if (state.backendOnline) {
+      fetch(API_BASE + "/api/calendar/ics?days=30")
+        .then(function (r) { if (!r.ok) throw new Error("ics"); return r.text(); })
+        .then(function (txt) {
+          triggerIcsDownload(txt);
+          showBanner("Downloaded ethusd-trading-schedule.ics with built-in WAT alarms. Import it into Google Calendar or subscribe to /api/calendar/ics.", "ok");
+        })
+        .catch(function () {
+          triggerIcsDownload(buildLocalIcs(30));
+          showBanner("Downloaded ethusd-trading-schedule.ics (30 days with built-in WAT alarms).", "ok");
+        });
+    } else {
+      triggerIcsDownload(buildLocalIcs(30));
+      showBanner("Downloaded ethusd-trading-schedule.ics (30 days with built-in WAT alarms).", "ok");
+    }
+  });
+
   // Boot
   updateClockAndSchedule();
   window.setInterval(updateClockAndSchedule, 1000);

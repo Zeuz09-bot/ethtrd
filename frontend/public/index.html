@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETHUSD Trading Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" onerror="this.onerror=null;this.href='./styles.css';" />
+</head>
+<body>
+  <!-- Login Modal (shown only when backend requires authentication) -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="auth-title">Sign In</h2>
+        <span class="badge badge-neutral">Read-Only Mode</span>
+      </div>
+      <p class="muted">Authenticate to access your ETHUSD Trading Assistant session and journal.</p>
+      <form id="login-form" class="stack-sm">
+        <label class="field">
+          <span>Username</span>
+          <input id="login-username" type="text" autocomplete="username" value="trader" required />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="login-password" type="password" autocomplete="current-password" required />
+        </label>
+        <div id="login-error" class="inline-alert error hidden"></div>
+        <div class="row-end">
+          <button type="button" id="login-offline-btn" class="btn btn-ghost">View Offline Clock</button>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Economic Calendar Modal -->
+  <div id="econ-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="econ-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="econ-title">Economic News &amp; Holiday Exclusions</h2>
+        <button id="econ-close-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <p class="muted">Dates seeded for 2027 are initial estimates and marked <strong>Unverified</strong> until confirmed against BLS, Federal Reserve, or NYSE schedules.</p>
+      <form id="econ-add-form" class="econ-form">
+        <input id="econ-date" type="date" required />
+        <select id="econ-type" required>
+          <option value="CPI">CPI</option>
+          <option value="FOMC">FOMC</option>
+          <option value="HOLIDAY">HOLIDAY</option>
+          <option value="CUSTOM">CUSTOM</option>
+        </select>
+        <input id="econ-event-title" type="text" placeholder="Event title (e.g., US CPI Release)" required />
+        <button type="submit" class="btn btn-primary btn-sm">Add Date</button>
+      </form>
+      <div id="econ-status-msg" class="inline-alert hidden"></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Title</th>
+              <th>Verified</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="econ-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">ETH</div>
+        <div>
+          <h1>ETHUSD Trading Assistant</h1>
+          <div class="brand-sub">NY 30-Min Opening Range Breakout &bull; <span class="safety-tag">READ-ONLY &mdash; Manual Execution Only</span></div>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <div class="meta-pill">
+          <span class="dot" id="mt5-status-dot"></span>
+          <span id="mt5-status-text">MT5: DISCONNECTED</span>
+        </div>
+        <div class="meta-pill">
+          <span class="dot" id="api-status-dot"></span>
+          <span id="api-status-text">BACKEND: CHECKING</span>
+        </div>
+        <div class="clock-box">
+          <div class="clock-time" id="wat-clock">--:--:-- WAT</div>
+          <div class="clock-date" id="wat-date">---</div>
+        </div>
+        <button id="refresh-btn" class="btn btn-ghost btn-sm" type="button" title="Refresh status">Refresh</button>
+      </div>
+    </header>
+
+    <!-- Safety Banner -->
+    <div id="global-banner" class="banner hidden"></div>
+
+    <!-- MAIN SINGLE-PAGE GRID -->
+    <main class="dashboard-grid">
+      <!-- SECTION A: TODAY'S SESSION -->
+      <section class="card span-12" aria-labelledby="sec-session">
+        <div class="card-header">
+          <div>
+            <h2 id="sec-session">A. Today's Session</h2>
+            <p class="muted">All times converted automatically from <code>America/New_York</code> to <strong>Africa/Lagos (WAT, UTC+1)</strong>. <span id="ny-dst-badge" class="inline-chip">Detecting NY DST...</span></p>
+          </div>
+          <div class="stage-badge" id="overall-stage-badge">WAITING FOR SESSION</div>
+        </div>
+
+        <div class="schedule-grid">
+          <div class="milestone-card">
+            <div class="milestone-label">Opening Range Begins</div>
+            <div class="milestone-wat" id="m-or-start-wat">--:-- WAT</div>
+            <div class="milestone-ny">09:30 New York</div>
+            <div class="countdown" id="cd-or-start">--:--:--</div>
+          </div>
+          <div class="milestone-card">
+            <div class="milestone-label">Opening Range Complete</div>
+            <div class="milestone-wat" id="m-or-end-wat">--:-- WAT</div>
+            <div class="milestone-ny">10:00 New York</div>
+            <div class="countdown" id="cd-or-end">--:--:--</div>
+          </div>
+          <div class="milestone-card">
+            <div class="milestone-label">Entry Cutoff</div>
+            <div class="milestone-wat" id="m-cutoff-wat">--:-- WAT</div>
+            <div class="milestone-ny">11:00 New York</div>
+            <div class="countdown" id="cd-cutoff">--:--:--</div>
+          </div>
+          <div class="milestone-card">
+            <div class="milestone-label">Mandatory Closing</div>
+            <div class="milestone-wat" id="m-eod-wat">--:-- WAT</div>
+            <div class="milestone-ny">16:00 New York</div>
+            <div class="countdown" id="cd-eod">--:--:--</div>
+          </div>
+        </div>
+
+        <div class="session-footer">
+          <span id="market-status-line" class="muted">Market status: Awaiting MT5 data feed.</span>
+          <button id="open-econ-btn" class="btn btn-ghost btn-sm" type="button">Manage Economic Exclusions</button>
+        </div>
+      </section>
+
+      <!-- SECTION B: DAILY CHECKLIST -->
+      <section class="card span-7" aria-labelledby="sec-checklist">
+        <div class="card-header">
+          <div>
+            <h2 id="sec-checklist">B. Daily Checklist</h2>
+            <p class="muted">Automated items require verified system evidence before turning green.</p>
+          </div>
+          <div class="progress-wrap">
+            <span id="checklist-pct" class="progress-num">0%</span>
+            <span class="muted small" id="checklist-counts">0/17 confirmed</span>
+          </div>
+        </div>
+        <div class="progress-track"><div id="checklist-bar" class="progress-fill" style="width: 0%;"></div></div>
+        <ul id="checklist-list" class="checklist-list"></ul>
+      </section>
+
+      <!-- RIGHT COLUMN STACK: C + D -->
+      <div class="span-5 stack-md">
+        <!-- SECTION C: MARKET MONITORING -->
+        <section class="card" aria-labelledby="sec-market">
+          <div class="card-header">
+            <div>
+              <h2 id="sec-market">C. Market Monitoring</h2>
+              <p class="muted">ETHUSD &bull; Timeframe: M5 &bull; Last update: <span id="last-tick-wat">Never</span></p>
+            </div>
+            <span class="badge badge-neutral" id="feed-badge">DISCONNECTED</span>
+          </div>
+          <div class="kv-grid">
+            <div class="kv-item">
+              <span class="kv-label">Bid / Ask</span>
+              <span class="kv-value" id="mkt-price">&mdash; / &mdash;</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Spread (max $3.00)</span>
+              <span class="kv-value" id="mkt-spread">&mdash;</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Opening Range High (ORH)</span>
+              <span class="kv-value" id="mkt-orh">&mdash;</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Opening Range Low (ORL)</span>
+              <span class="kv-value" id="mkt-orl">&mdash;</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">ADR (14 days)</span>
+              <span class="kv-value" id="mkt-adr">&mdash;</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">OR / ADR Ratio (&ge;25%)</span>
+              <span class="kv-value" id="mkt-ratio">&mdash;</span>
+            </div>
+          </div>
+          <div class="status-note" id="mkt-breakout-status">
+            MT5 disconnected. The monitor never fabricates prices or breakout signals.
+          </div>
+        </section>
+
+        <!-- SECTION D: TRADE SIGNAL -->
+        <section class="card" aria-labelledby="sec-signal">
+          <div class="card-header">
+            <div>
+              <h2 id="sec-signal">D. Trade Signal</h2>
+              <p class="muted">Generated only when all mandatory conditions pass.</p>
+            </div>
+            <span class="badge badge-neutral" id="sig-status-badge">NO SIGNAL</span>
+          </div>
+
+          <div id="signal-empty" class="empty-state">
+            No active ETHUSD signal. Monitoring will surface a setup here only after a completed M5 candle closes outside the opening range and every filter passes.
+          </div>
+
+          <div id="signal-body" class="hidden">
+            <div class="signal-headline">
+              <span id="sig-direction" class="dir-chip">BUY</span>
+              <span id="sig-id" class="mono small muted">SIG-...</span>
+            </div>
+            <div class="kv-grid">
+              <div class="kv-item"><span class="kv-label">Entry Price</span><span class="kv-value" id="sig-entry">&mdash;</span></div>
+              <div class="kv-item"><span class="kv-label">Stop Loss</span><span class="kv-value text-danger" id="sig-sl">&mdash;</span></div>
+              <div class="kv-item"><span class="kv-label">Take Profit</span><span class="kv-value text-ok" id="sig-tp">&mdash;</span></div>
+              <div class="kv-item"><span class="kv-label">Risk : Reward</span><span class="kv-value" id="sig-rr">&mdash;</span></div>
+              <div class="kv-item"><span class="kv-label">Nigerian Time</span><span class="kv-value small" id="sig-time">&mdash;</span></div>
+              <div class="kv-item"><span class="kv-label">Expires At</span><span class="kv-value small" id="sig-expiry">&mdash;</span></div>
+            </div>
+            <div class="signal-actions">
+              <button id="sig-approve-btn" class="btn btn-ok" type="button">APPROVE SIGNAL</button>
+              <button id="sig-reject-btn" class="btn btn-danger" type="button">REJECT SIGNAL</button>
+            </div>
+            <p class="muted small center-note">Approving logs your acknowledgement only. Execute manually in MT5.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- SECTION E: TRADING JOURNAL -->
+      <section class="card span-8" aria-labelledby="sec-journal">
+        <div class="card-header">
+          <div>
+            <h2 id="sec-journal">E. Trading Journal</h2>
+            <p class="muted">MT5 sync status: <span id="journal-sync-status">Disconnected (read-only)</span></p>
+          </div>
+          <div class="row-gap">
+            <select id="journal-period" class="select-sm" aria-label="Summary period">
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <button id="journal-sync-btn" class="btn btn-ghost btn-sm" type="button">Sync MT5 History</button>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <span class="stat-label">Trades</span>
+            <span class="stat-val" id="sum-trades">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Win / Loss</span>
+            <span class="stat-val" id="sum-wl">0 / 0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Win Rate</span>
+            <span class="stat-val" id="sum-wr">&mdash;</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Net P/L</span>
+            <span class="stat-val" id="sum-net">$0.00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Compliance</span>
+            <span class="stat-val" id="sum-comp">&mdash;</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time (WAT)</th>
+                <th>Dir</th>
+                <th>Entry / Exit</th>
+                <th>Lots</th>
+                <th>P/L</th>
+                <th>Match</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="journal-tbody">
+              <tr><td colspan="7" class="empty-cell">No verified MT5 trades recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION F: NOTIFICATIONS & REMINDERS -->
+      <section class="card span-4" aria-labelledby="sec-notif">
+        <div class="card-header">
+          <div>
+            <h2 id="sec-notif">F. Notifications &amp; Reminders</h2>
+            <p class="muted">Server-side tokens &bull; OAuth 2.0 scopes minimal</p>
+          </div>
+        </div>
+
+        <div class="channel-list">
+          <div class="channel-item">
+            <div>
+              <strong>Telegram Bot API</strong>
+              <div class="muted small">Primary channel &bull; CONFIRM / REJECT</div>
+            </div>
+            <span id="tg-badge" class="badge badge-neutral">NOT CONFIGURED</span>
+          </div>
+          <div class="channel-item">
+            <div>
+              <strong>WhatsApp Business API</strong>
+              <div class="muted small">Optional alternative channel</div>
+            </div>
+            <span id="wa-badge" class="badge badge-neutral">NOT CONFIGURED</span>
+          </div>
+          <div class="channel-item">
+            <div>
+              <strong>Google Calendar</strong>
+              <div class="muted small">WAT reminders (no duplicates)</div>
+            </div>
+            <span id="gcal-badge" class="badge badge-neutral">NOT CONFIGURED</span>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <h3 class="subhead">Today's WAT Reminders</h3>
+        <ul id="reminders-list" class="reminder-list">
+          <li class="muted small">Connect backend to toggle Google Calendar reminders.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      ETHUSD Trading Assistant &bull; Strategy: New York 30-Minute Opening Range Breakout (M5) &bull; Automated trade execution is permanently disabled.
+    </footer>
+  </div>
+
+  <script src="/static/app.js" onerror="this.onerror=null;this.src='./app.js';"></script>
+</body>
+</html>

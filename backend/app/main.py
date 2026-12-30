@@ -84,11 +84,23 @@ async def websocket_live(ws: WebSocket):
         ws_manager.disconnect(ws)
 
 
-# Serve the built single-page dashboard
-FRONTEND_PUBLIC = Path(__file__).resolve().parents[2] / "frontend" / "public"
+# Serve the single-page dashboard (works both locally and inside Vercel Python serverless)
+_CANDIDATE_FRONTEND_DIRS = [
+    Path(__file__).resolve().parents[2] / "frontend" / "public",
+    Path.cwd() / "frontend" / "public",
+]
+FRONTEND_PUBLIC = next((p for p in _CANDIDATE_FRONTEND_DIRS if p.exists()), _CANDIDATE_FRONTEND_DIRS[0])
 if FRONTEND_PUBLIC.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_PUBLIC)), name="static")
 
     @app.get("/")
     async def serve_spa():
         return FileResponse(str(FRONTEND_PUBLIC / "index.html"))
+
+    @app.get("/styles.css")
+    async def serve_css():
+        return FileResponse(str(FRONTEND_PUBLIC / "styles.css"))
+
+    @app.get("/app.js")
+    async def serve_js():
+        return FileResponse(str(FRONTEND_PUBLIC / "app.js"))

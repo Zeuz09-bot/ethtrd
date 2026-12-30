@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     app_secret_key: str = Field(default="dev-only-change-in-production-secret-key-0123456789")
     admin_username: str = "trader"
     admin_password: str = "change-me-strong-password"
-    allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
+    allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000,https://ethtrd-one.vercel.app,https://ethusd-trading-assistant.vercel.app"
     session_expire_minutes: int = 480
     credential_encryption_key: str = ""
 

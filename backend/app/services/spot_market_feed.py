@@ -65,7 +65,18 @@ class PublicSpotMarketFeed:
             return None
 
         time_str = tdata.get("time")
-        ts = datetime.fromisoformat(time_str.replace("Z", "+00:00")) if time_str else now
+        if time_str:
+            clean_ts = time_str.replace("Z", "+00:00")
+            if "." in clean_ts and "+" in clean_ts:
+                head, tail = clean_ts.split(".", 1)
+                frac, tz = tail.split("+", 1)
+                clean_ts = f"{head}.{frac[:6]}+{tz}"
+            try:
+                ts = datetime.fromisoformat(clean_ts)
+            except ValueError:
+                ts = now
+        else:
+            ts = now
 
         # Coinbase returns [time, low, high, open, close, volume] newest first
         m5_candles: List[Candle] = []

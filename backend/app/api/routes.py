@@ -148,7 +148,9 @@ async def get_session(_user: str = Depends(require_auth)) -> Dict[str, Any]:
 async def force_refresh(request: Request, _user: str = Depends(require_auth)) -> Dict[str, Any]:
     worker = _get_worker(request)
     snap = await worker.run_cycle()
-    await request.app.state.ws_manager.broadcast({"type": "state_update", "data": snap})
+    ws_mgr = getattr(request.app.state, "ws_manager", None)
+    if ws_mgr:
+        await ws_mgr.broadcast({"type": "state_update", "data": snap})
     return snap
 
 
@@ -198,7 +200,9 @@ async def decide_signal(
         raise HTTPException(status_code=409, detail=str(exc))
 
     snap = await _get_worker(request).run_cycle()
-    await request.app.state.ws_manager.broadcast({"type": "state_update", "data": snap})
+    ws_mgr = getattr(request.app.state, "ws_manager", None)
+    if ws_mgr:
+        await ws_mgr.broadcast({"type": "state_update", "data": snap})
     return {
         "signal": updated,
         "notice": "Decision recorded. Reminder: this system NEVER executes MT5 trades automatically.",
@@ -328,7 +332,9 @@ async def telegram_webhook(
     result = NotificationService().handle_incoming_confirmation(channel="TELEGRAM", sender_id=chat_id, text=text)
     if result.get("accepted"):
         snap = await _get_worker(request).run_cycle()
-        await request.app.state.ws_manager.broadcast({"type": "state_update", "data": snap})
+        ws_mgr = getattr(request.app.state, "ws_manager", None)
+        if ws_mgr:
+            await ws_mgr.broadcast({"type": "state_update", "data": snap})
     return result
 
 
@@ -365,7 +371,9 @@ async def whatsapp_webhook(
                 results.append(res)
                 if res.get("accepted"):
                     snap = await _get_worker(request).run_cycle()
-                    await request.app.state.ws_manager.broadcast({"type": "state_update", "data": snap})
+                    ws_mgr = getattr(request.app.state, "ws_manager", None)
+                    if ws_mgr:
+                        await ws_mgr.broadcast({"type": "state_update", "data": snap})
     return {"processed": len(results), "results": results}
 
 

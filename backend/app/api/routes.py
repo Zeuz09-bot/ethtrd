@@ -108,6 +108,7 @@ async def login(body: LoginRequest, request: Request) -> Dict[str, Any]:
 
     db = get_db()
     settings = get_settings()
+    auth_failed = False
     with db.session() as conn:
         user = conn.execute("SELECT username, password_hash FROM users WHERE username = ?", (body.username,)).fetchone()
         if not user:
@@ -120,11 +121,13 @@ async def login(body: LoginRequest, request: Request) -> Dict[str, Any]:
                     (settings.admin_username, pw_hash, utc_now_iso()),
                 )
             else:
-                db.log_audit("WARN", "AUTH", body.username, "LOGIN_FAILED", {"ip": client_ip})
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
+                auth_failed = True
         elif not verify_password(body.password, user["password_hash"]):
-            db.log_audit("WARN", "AUTH", body.username, "LOGIN_FAILED", {"ip": client_ip})
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
+            auth_failed = True
+
+    if auth_failed:
+        db.log_audit("WARN", "AUTH", body.username, "LOGIN_FAILED", {"ip": client_ip})
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
 
     token = create_session_token(body.username)
     db.log_audit("INFO", "AUTH", body.username, "LOGIN_SUCCESS", {"ip": client_ip})

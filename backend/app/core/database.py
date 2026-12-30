@@ -170,7 +170,7 @@ INITIAL_2027_EXCLUSIONS = [
     ("2027-12-25", "HOLIDAY", "Christmas Day (Initial Placeholder)", "HIGH"),
 ]
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 def utc_now_iso() -> str:

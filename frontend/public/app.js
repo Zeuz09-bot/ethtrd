@@ -181,13 +181,14 @@
     el("overall-stage-badge").textContent = snap.overall_status || "WAITING FOR SESSION";
 
     var mt5Connected = !!(snap.mt5 && snap.mt5.connected);
+    var mkt = snap.market || {};
+    var spotLive = !!(mkt.feed_source && mkt.bid && mkt.ask);
     el("mt5-status-text").textContent = "MT5: " + (mt5Connected ? "CONNECTED (READ-ONLY)" : "DISCONNECTED");
-    el("mt5-status-dot").className = "dot " + (mt5Connected ? "ok" : "err");
-    el("feed-badge").textContent = mt5Connected ? "LIVE (READ-ONLY)" : "DISCONNECTED";
-    el("feed-badge").className = "badge " + (mt5Connected ? "badge-ok" : "badge-danger");
+    el("mt5-status-dot").className = "dot " + (mt5Connected ? "ok" : (spotLive ? "warn" : "err"));
+    el("feed-badge").textContent = mt5Connected ? "LIVE MT5 (READ-ONLY)" : (spotLive ? "SPOT REF (LIVE)" : "DISCONNECTED");
+    el("feed-badge").className = "badge " + (mt5Connected ? "badge-ok" : (spotLive ? "badge-warn" : "badge-danger"));
     el("journal-sync-status").textContent = mt5Connected ? ("Connected • Last sync: " + (snap.mt5.last_sync_wat || "Now")) : "Disconnected (read-only)";
 
-    var mkt = snap.market || {};
     el("mkt-price").textContent = (mkt.bid && mkt.ask) ? (formatMoney(mkt.bid) + " / " + formatMoney(mkt.ask)) : "\u2014 / \u2014";
     el("mkt-spread").textContent = mkt.spread_usd !== null && mkt.spread_usd !== undefined ? formatMoney(mkt.spread_usd) : "\u2014";
     el("mkt-orh").textContent = mkt.or_high !== null && mkt.or_high !== undefined ? formatMoney(mkt.or_high) : "\u2014";

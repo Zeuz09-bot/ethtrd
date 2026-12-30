@@ -14,6 +14,7 @@ from app.services.journal_service import JournalService
 from app.services.mt5_bridge import ReadOnlyMT5Bridge
 from app.services.notification_service import NotificationService
 from app.services.signal_service import SignalService
+from app.services.spot_market_feed import PublicSpotMarketFeed
 from app.services.strategy_engine import StrategyConfig, evaluate_market
 
 
@@ -27,6 +28,7 @@ class MonitorWorker:
         self.signals = SignalService(self.db)
         self.notifications = NotificationService(self.db, self.signals)
         self.journal = JournalService(self.db, self.mt5)
+        self.spot_feed = PublicSpotMarketFeed()
         self.ws_broadcast = ws_broadcast
 
         self.strategy_cfg = StrategyConfig(
@@ -93,6 +95,7 @@ class MonitorWorker:
         tick = None
         data_fresh = False
         open_positions = []
+        feed_source = None
 
         if self.mt5.connected:
             tick = self.mt5.get_latest_tick()
@@ -101,6 +104,7 @@ class MonitorWorker:
             open_positions = self.mt5.get_open_positions()
             data_fresh = bool(tick and len(m5) >= 6 and len(daily) >= self.strategy_cfg.adr_days)
             has_open_strat_pos = any(p.get("magic") == self.strategy_cfg.magic_number for p in open_positions)
+            feed_source = "MT5 (Read-Only)"
 
             if tick:
                 existing_dirs = self.signals.get_existing_directions_for_day(ny_date)
@@ -115,6 +119,28 @@ class MonitorWorker:
                     trades_taken_today=day_stats["total_trades"],
                     winning_trades_today=day_stats["winning_trades"],
                     has_open_strategy_position=has_open_strat_pos,
+                    news_restricted=news_restricted,
+                    news_reason=", ".join(e["title"] for e in news_events),
+                    existing_breakout_directions=existing_dirs,
+                )
+        elif self.settings.market_feed_mode.lower() == "spot":
+            spot = await self.spot_feed.fetch()
+            if spot is not None:
+                tick = spot
+                feed_source = spot.source
+                data_fresh = bool(len(spot.m5_candles) >= 6 and len(spot.daily_candles) >= self.strategy_cfg.adr_days)
+                existing_dirs = self.signals.get_existing_directions_for_day(ny_date)
+                evaluation = evaluate_market(
+                    cfg=self.strategy_cfg,
+                    schedule=schedule,
+                    now_utc=now,
+                    bid=spot.bid,
+                    ask=spot.ask,
+                    m5_candles=spot.m5_candles,
+                    daily_candles=spot.daily_candles,
+                    trades_taken_today=day_stats["total_trades"],
+                    winning_trades_today=day_stats["winning_trades"],
+                    has_open_strategy_position=False,
                     news_restricted=news_restricted,
                     news_reason=", ".join(e["title"] for e in news_events),
                     existing_breakout_directions=existing_dirs,
@@ -172,6 +198,7 @@ class MonitorWorker:
             },
             "market": {
                 "symbol": self.strategy_cfg.symbol,
+                "feed_source": feed_source,
                 "bid": tick.bid if tick else None,
                 "ask": tick.ask if tick else None,
                 "spread_usd": tick.spread_usd if tick else None,
@@ -180,7 +207,7 @@ class MonitorWorker:
                 "or_width": evaluation.opening_range.or_width if (evaluation and evaluation.opening_range) else None,
                 "adr_14": evaluation.adr_14 if evaluation else None,
                 "or_adr_ratio_pct": round(evaluation.or_adr_ratio * 100, 1) if (evaluation and evaluation.or_adr_ratio is not None) else None,
-                "breakout_status": evaluation.reason if evaluation else "MT5 disconnected — awaiting live market data.",
+                "breakout_status": (f"[{feed_source}] {evaluation.reason}" if (evaluation and feed_source) else (evaluation.reason if evaluation else "MT5 disconnected — awaiting live market data.")),
                 "last_tick_wat": format_wat(tick.timestamp_utc) if tick else None,
             },
             "checklist": checklist,

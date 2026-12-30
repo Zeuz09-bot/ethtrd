@@ -30,7 +30,12 @@ _auth_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
 
 
 def _get_worker(request: Request):
-    return request.app.state.worker
+    worker = getattr(request.app.state, "worker", None)
+    if worker is None:
+        from app.services.monitor_worker import MonitorWorker
+        worker = MonitorWorker(ws_broadcast=getattr(request.app.state, "ws_manager", None) and request.app.state.ws_manager.broadcast)
+        request.app.state.worker = worker
+    return worker
 
 
 def require_auth(authorization: Optional[str] = Header(default=None)) -> str:

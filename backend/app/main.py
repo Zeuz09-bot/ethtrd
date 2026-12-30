@@ -27,9 +27,11 @@ async def lifespan(app: FastAPI):
     worker = MonitorWorker(ws_broadcast=ws_manager.broadcast)
     app.state.worker = worker
     app.state.ws_manager = ws_manager
-    await worker.start()
+    if not settings.is_vercel:
+        await worker.start()
     yield
-    await worker.stop()
+    if not settings.is_vercel:
+        await worker.stop()
 
 
 app = FastAPI(

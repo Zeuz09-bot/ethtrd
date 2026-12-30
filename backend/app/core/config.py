@@ -1,6 +1,7 @@
 """Server-side configuration management using environment variables."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import List
@@ -97,7 +98,15 @@ class Settings(BaseSettings):
         return {n.strip().lstrip("+") for n in self.whatsapp_allowed_sender_numbers.split(",") if n.strip()}
 
     @property
+    def is_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL"))
+
+    @property
     def sqlite_path(self) -> Path:
+        if self.is_vercel and self.database_url.startswith("sqlite:///./"):
+            p = Path("/tmp/ethusd_assistant.db")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            return p
         prefix = "sqlite:///"
         raw = self.database_url[len(prefix):] if self.database_url.startswith(prefix) else self.database_url
         p = Path(raw)

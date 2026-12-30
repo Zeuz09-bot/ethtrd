@@ -3,13 +3,23 @@
   "name": "ethusd-trading-assistant",
   "cleanUrls": true,
   "outputDirectory": "frontend/public",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 30,
+      "includeFiles": "backend/**"
+    }
+  },
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index.py"
+    },
     {
       "source": "/static/:path*",
       "destination": "/:path*"
     },
     {
-      "source": "/((?!styles\\.css|app\\.js|static/).*)",
+      "source": "/((?!api/|styles\\.css|app\\.js|static/).*)",
       "destination": "/index.html"
     }
   ],

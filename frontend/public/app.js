@@ -382,6 +382,8 @@
 
   function connectWebSocket() {
     if (!state.backendOnline || state.ws) return;
+    // Skip persistent WebSocket on Vercel serverless hosting (use Refresh button instead)
+    if (window.location.hostname.indexOf("vercel.app") !== -1 && !API_BASE) return;
     try {
       var wsBase;
       if (API_BASE && API_BASE.indexOf("http") === 0) {

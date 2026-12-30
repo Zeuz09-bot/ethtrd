@@ -15,8 +15,6 @@
   })();
   var TOKEN_KEY = "ethusd_assistant_token";
   var DEFAULT_CHECKLIST = [
-    ["ethusd_connected", "ETHUSD symbol connected", "AUTO"],
-    ["mt5_active", "MT5 connection active", "AUTO"],
     ["market_data_available", "Market data available (fresh M5 + D1)", "AUTO"],
     ["ny_session_identified", "Correct New York session identified", "AUTO"],
     ["wat_conversion_verified", "Nigerian time (WAT) conversion verified", "AUTO"],
@@ -26,7 +24,6 @@
     ["spread_within_limit", "Spread within permitted limit (<=$3.00)", "AUTO"],
     ["sl_within_limit", "Stop-loss distance within permitted limit (<=2.5%)", "AUTO"],
     ["no_duplicate_breakout", "No duplicate breakout", "AUTO"],
-    ["no_existing_position", "No existing strategy position", "AUTO"],
     ["daily_limit_ok", "Daily trade limit not reached", "AUTO"],
     ["news_restriction_checked", "Economic-news & holiday restriction checked", "AUTO"],
     ["trading_window_open", "Trading window still open (10:00-11:00 NY)", "AUTO"],

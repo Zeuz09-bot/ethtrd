@@ -11,23 +11,20 @@ from app.core.timezone_utils import SessionSchedule, verify_wat_conversion_invar
 from app.services.strategy_engine import EvaluationResult
 
 CHECKLIST_DEFINITION: List[Tuple[str, int, str, str]] = [
-    ("ethusd_connected", 1, "ETHUSD symbol connected", "AUTO"),
-    ("mt5_active", 2, "MT5 connection active", "AUTO"),
-    ("market_data_available", 3, "Market data available (fresh M5 + D1)", "AUTO"),
-    ("ny_session_identified", 4, "Correct New York session identified", "AUTO"),
-    ("wat_conversion_verified", 5, "Nigerian time (WAT) conversion verified", "AUTO"),
-    ("or_calculated", 6, "Opening range successfully calculated (6 × M5)", "AUTO"),
-    ("adr_calculated", 7, "Average daily range (ADR-14) calculated", "AUTO"),
-    ("or_meets_min_width", 8, "Opening range meets minimum width (≥25% ADR)", "AUTO"),
-    ("spread_within_limit", 9, "Spread within permitted limit (≤$3.00)", "AUTO"),
-    ("sl_within_limit", 10, "Stop-loss distance within permitted limit (≤2.5%)", "AUTO"),
-    ("no_duplicate_breakout", 11, "No duplicate breakout", "AUTO"),
-    ("no_existing_position", 12, "No existing strategy position", "AUTO"),
-    ("daily_limit_ok", 13, "Daily trade limit not reached", "AUTO"),
-    ("news_restriction_checked", 14, "Economic-news & holiday restriction checked", "AUTO"),
-    ("trading_window_open", 15, "Trading window still open (10:00–11:00 NY)", "AUTO"),
-    ("signal_direction_confirmed", 16, "Signal direction confirmed (closed M5 breakout)", "AUTO"),
-    ("levels_calculated", 17, "Entry, SL and TP calculated (~2R)", "AUTO"),
+    ("market_data_available", 1, "Market data available (fresh M5 + D1)", "AUTO"),
+    ("ny_session_identified", 2, "Correct New York session identified", "AUTO"),
+    ("wat_conversion_verified", 3, "Nigerian time (WAT) conversion verified", "AUTO"),
+    ("or_calculated", 4, "Opening range successfully calculated (6 × M5)", "AUTO"),
+    ("adr_calculated", 5, "Average daily range (ADR-14) calculated", "AUTO"),
+    ("or_meets_min_width", 6, "Opening range meets minimum width (≥25% ADR)", "AUTO"),
+    ("spread_within_limit", 7, "Spread within permitted limit (≤$3.00)", "AUTO"),
+    ("sl_within_limit", 8, "Stop-loss distance within permitted limit (≤2.5%)", "AUTO"),
+    ("no_duplicate_breakout", 9, "No duplicate breakout", "AUTO"),
+    ("daily_limit_ok", 10, "Daily trade limit not reached", "AUTO"),
+    ("news_restriction_checked", 11, "Economic-news & holiday restriction checked", "AUTO"),
+    ("trading_window_open", 12, "Trading window still open (10:00–11:00 NY)", "AUTO"),
+    ("signal_direction_confirmed", 13, "Signal direction confirmed (closed M5 breakout)", "AUTO"),
+    ("levels_calculated", 14, "Entry, SL and TP calculated (~2R)", "AUTO"),
 ]
 
 
@@ -37,13 +34,23 @@ class ChecklistService:
 
     def ensure_daily_checklist(self, ny_date: str) -> None:
         now = utc_now_iso()
+        active_keys = [k for k, _, _, _ in CHECKLIST_DEFINITION]
+        placeholders = ",".join("?" for _ in active_keys)
         with self.db.session() as conn:
+            # Remove retired MT5-only items so existing days stay clean
+            conn.execute(
+                f"DELETE FROM checklist_items WHERE ny_date = ? AND item_key NOT IN ({placeholders})",
+                (ny_date, *active_keys),
+            )
             for key, order, label, mode in CHECKLIST_DEFINITION:
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO checklist_items
+                    INSERT INTO checklist_items
                     (ny_date, item_key, item_order, label, verification_mode, status, evidence, updated_at_utc)
                     VALUES (?, ?, ?, ?, ?, 'PENDING', 'Awaiting verification', ?)
+                    ON CONFLICT(ny_date, item_key) DO UPDATE SET
+                        item_order = excluded.item_order,
+                        label = excluded.label
                     """,
                     (ny_date, key, order, label, mode, now),
                 )
@@ -65,20 +72,10 @@ class ChecklistService:
 
         wat_ok = verify_wat_conversion_invariant(schedule)
         updates: Dict[str, Tuple[str, str]] = {
-            "ethusd_connected": (
-                ("CONFIRMED", f"Symbol {symbol} selected in MT5.")
-                if (mt5_connected and symbol_ready)
-                else ("FAILED" if mt5_connected else "PENDING", "MT5 disconnected — symbol cannot be verified.")
-            ),
-            "mt5_active": (
-                ("CONFIRMED", "Read-only MT5 session active.")
-                if mt5_connected
-                else ("PENDING", "MT5 not connected (set MT5_MODE=live).")
-            ),
             "market_data_available": (
-                ("CONFIRMED", "Fresh M5/D1 completed candles received.")
-                if (mt5_connected and data_fresh)
-                else ("FAILED" if mt5_connected else "PENDING", "No live market data available.")
+                ("CONFIRMED", "Fresh M5/D1 completed candles received (live spot feed)." if not mt5_connected else "Fresh M5/D1 completed candles received from MT5.")
+                if data_fresh
+                else ("PENDING", "Awaiting fresh M5/D1 market data.")
             ),
             "ny_session_identified": (
                 "CONFIRMED",
@@ -134,13 +131,6 @@ class ChecklistService:
                     ("CONFIRMED", "No duplicate breakout for current boundary.")
                     if checks["no_duplicate_breakout"]
                     else ("FAILED", "Duplicate breakout already processed today.")
-                )
-
-            if "no_existing_position" in checks:
-                updates["no_existing_position"] = (
-                    ("CONFIRMED", "No open strategy position.")
-                    if checks["no_existing_position"]
-                    else ("FAILED", "Open strategy position detected.")
                 )
 
             if "daily_limit_ok" in checks:

@@ -53,6 +53,7 @@ class Settings(BaseSettings):
 
     # MetaTrader 5 Read-Only Bridge
     mt5_mode: str = "disabled"  # "live" | "disabled"
+    market_feed_mode: str = "spot"  # "mt5" | "spot" | "disabled"
     mt5_login: str = ""
     mt5_password: str = ""
     mt5_server: str = ""

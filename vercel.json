@@ -1,7 +1,6 @@
 {
   "version": 2,
   "name": "ethusd-trading-assistant",
-  "cleanUrls": true,
   "outputDirectory": "frontend/public",
   "functions": {
     "api/index.py": {
@@ -11,8 +10,8 @@
   },
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "/api/index.py"
+      "source": "/api/(.*)",
+      "destination": "/api/index"
     },
     {
       "source": "/static/:path*",
